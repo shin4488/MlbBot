@@ -13,6 +13,12 @@ updates:
       nuget-packages:
         patterns:
           - "*"
+    ignore:
+      # Microsoft.Extensions.* は.NETのランタイムと同じメジャー版で公開される。
+      # TargetFramework（Directory.Build.props）のメジャー版を上げるときに、合わせて手で上げる
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types:
+          - version-update:semver-major
 
   # GitHub Actionsのバージョン更新（ワークフローと composite action の両方を対象にする）
   - package-ecosystem: github-actions
