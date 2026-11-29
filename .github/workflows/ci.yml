@@ -1,5 +1,5 @@
 name: CI
-# PR段階でビルド・フォーマット・テストを検証する（masterへのpush時はlambda_deploy.ymlのverifyジョブが同じ検証を行う）
+# PR段階でビルド・フォーマット・テストを検証する（masterへのpush時はlambda_deploy.ymlのverifyジョブが.NETの同じ検証を行う）
 on:
   pull_request:
 
@@ -26,3 +26,44 @@ jobs:
 
       - name: Build, format check and test
         uses: ./.github/actions/verify-dotnet
+
+  # infra/の書式とテストを検証する。テストは全プロバイダーをモックにするため、AWSの認証情報を渡さない。
+  # Makefileやこのワークフローの変更でも結果が変わるため、infra/を変えないPRでも実行する
+  terraform:
+    name: terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version
+        id: terraform-version
+        # Terraformの版はinfra/.terraform-versionを唯一の情報源とする（ワークフロー側に版を重複させない）
+        # 版として読めない内容なら、意図しない版を入れる前にここで失敗させる
+        run: |
+          version=$(grep -Ex -m1 '[0-9]+\.[0-9]+\.[0-9]+' infra/.terraform-version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.terraform-version.outputs.version }}
+          # 終了コードと出力を取り込むラッパーは、後続のステップで使わないため入れない
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+
+      - name: Use the locked provider version for module tests
+        # モジュールにはロックファイルがなく、そのままでは実行時点で最新のproviderを取得する。
+        # 本番環境と同じ版で検証するため、本番環境のロックファイルを使う
+        run: |
+          for tests_dir in infra/modules/*/tests; do
+            cp infra/environments/prod/.terraform.lock.hcl "${tests_dir%/tests}/"
+          done
+
+      - name: Test
+        run: make tf-test

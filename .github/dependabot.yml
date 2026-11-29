@@ -27,3 +27,16 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # Terraformのproviderの更新（版を固定している本番環境のversions.tfとロックファイルが対象）。
+  # モジュールはproviderの版を指定していない。Terraform本体の版（infra/.terraform-version）はDependabotの対象外
+  - package-ecosystem: terraform
+    directory: /infra/environments/prod
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      terraform-providers:
+        patterns:
+          - "*"
