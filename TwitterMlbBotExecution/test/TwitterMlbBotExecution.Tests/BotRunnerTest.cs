@@ -38,7 +38,7 @@ public class BotRunnerTest
 
         public FakeSeasonCalendarProvider(Func<SeasonCalendar>? getResult = null)
         {
-            this.getResult = getResult ?? (() => new SeasonCalendar(seasonEndDate));
+            this.getResult = getResult ?? (() => new SeasonCalendar(seasonStartDate, seasonEndDate));
         }
 
         public Task<SeasonCalendar> GetSeasonCalendarAsync(int year)
@@ -80,6 +80,7 @@ public class BotRunnerTest
     // 7月の日付: ワイルドカード（8月以降のみ）を含まない、地区ツイートだけの基本ケースに使う
     private static readonly DateOnly julyDate = new DateOnly(2026, 7, 15);
     private static readonly DateOnly augustDate = new DateOnly(2026, 8, 30);
+    private static readonly DateOnly seasonStartDate = new DateOnly(2026, 3, 25);
     private static readonly DateOnly seasonEndDate = new DateOnly(2026, 9, 27);
 
     private static BotRunner CreateRunner(
@@ -262,6 +263,34 @@ public class BotRunnerTest
         await CreateRunner(CreateTwoDivisionStandings(), sender).RunAsync(2026, julyDate, PostingGroup.West);
 
         Assert.DoesNotContain(sender.SentContents, content => content.Contains("Wild Card"));
+    }
+
+    [Theory]
+    // 年が変わった直後
+    [InlineData(1, 1)]
+    // 開幕日の前日（境界）
+    [InlineData(3, 24)]
+    public async Task RunAsync_開幕前は順位取得もツイートもしない(int month, int day)
+    {
+        var sender = new FakeTweetSender();
+        var standingsProvider = new FakeStandingsProvider(CreateTwoDivisionStandings());
+
+        await CreateRunner(standingsProvider, sender).RunAsync(2026, new DateOnly(2026, month, day), PostingGroup.West);
+
+        Assert.Empty(sender.SentContents);
+        // 開幕前に順位APIが返す0勝0敗の順位を投稿せず、MLB API呼び出し（クォータ消費）も止める仕様
+        Assert.Equal(0, standingsProvider.CallCount);
+    }
+
+    [Fact]
+    public async Task RunAsync_開幕日の分からツイートする()
+    {
+        // 最初の試合の結果を反映した順位はツイートされること（境界）
+        var sender = new FakeTweetSender();
+
+        await CreateRunner(CreateTwoDivisionStandings(), sender).RunAsync(2026, seasonStartDate, PostingGroup.West);
+
+        Assert.NotEmpty(sender.SentContents);
     }
 
     [Fact]
