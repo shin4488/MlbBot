@@ -15,7 +15,8 @@ namespace TwitterMlbBotExecution.Tests;
 /// </summary>
 public class LocalFlowTest
 {
-    private const string calendarJson = """{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2026-09-27"}]}""";
+    private const string calendarJson =
+        """{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-03-25","regularSeasonEndDate":"2026-09-27"}]}""";
 
     private static IReadOnlyList<TeamStanding> teams => StandingsFixture.Teams;
 
@@ -32,6 +33,9 @@ public class LocalFlowTest
     }
 
     [Theory]
+    [InlineData(1, 1, 0)]
+    [InlineData(3, 24, 0)]
+    [InlineData(3, 25, 2)]
     [InlineData(7, 31, 2)]
     [InlineData(8, 1, 4)]
     [InlineData(9, 27, 4)]
@@ -57,14 +61,14 @@ public class LocalFlowTest
     }
 
     [Theory]
-    [InlineData(3)]
-    [InlineData(8)]
-    public async Task APIが空順位を返した場合は何も出力しない(int month)
+    [InlineData(3, 25)]
+    [InlineData(8, 1)]
+    public async Task APIが空順位を返した場合は何も出力しない(int month, int day)
     {
         using var output = new StringWriter();
         using var client = CreateClient(calendarJson, "[]");
 
-        await CreateRunner(client, new DryRunTweetSender(output)).RunAsync(2026, new DateOnly(2026, month, 1), PostingGroup.West);
+        await CreateRunner(client, new DryRunTweetSender(output)).RunAsync(2026, new DateOnly(2026, month, day), PostingGroup.West);
 
         Assert.Empty(output.ToString());
     }
@@ -136,10 +140,15 @@ public class LocalFlowTest
     }
 
     [Theory]
-    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2025-09-27"}]}""")]
-    [InlineData("""{"seasons":[{"seasonId":"2025","regularSeasonEndDate":"2026-09-27"}]}""")]
-    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2026-06-30"},{"seasonId":"2026","regularSeasonEndDate":"2026-09-27"}]}""")]
-    public async Task 対象シーズンの日程が不確かなときは終了済みと誤判定せず取得失敗として扱う(string calendar)
+    // 前年・翌年の日程
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2025-03-18","regularSeasonEndDate":"2025-09-28"}]}""")]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2027-03-25","regularSeasonEndDate":"2027-09-26"}]}""")]
+    // 開幕日が終了日より後
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-09-28","regularSeasonEndDate":"2026-09-27"}]}""")]
+    // 別のシーズンID・同じシーズンIDが複数
+    [InlineData("""{"seasons":[{"seasonId":"2025","regularSeasonStartDate":"2026-03-25","regularSeasonEndDate":"2026-09-27"}]}""")]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-03-25","regularSeasonEndDate":"2026-06-30"},{"seasonId":"2026","regularSeasonStartDate":"2026-03-25","regularSeasonEndDate":"2026-09-27"}]}""")]
+    public async Task 対象シーズンの日程が不確かなときは開幕前や終了済みと誤判定せず取得失敗として扱う(string calendar)
     {
         using var output = new StringWriter();
         using var client = CreateClient(calendar, StandingsJson);
@@ -147,6 +156,23 @@ public class LocalFlowTest
         await CreateRunner(client, new DryRunTweetSender(output)).RunAsync(2026, new DateOnly(2026, 7, 1), PostingGroup.West);
 
         Assert.All(teams.Where(team => team.Division == "West"), team => Assert.Contains(team.Name, output.ToString()));
+    }
+
+    [Theory]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2026-09-27"}]}""", 2, 28, 0)]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2026-09-27"}]}""", 3, 1, 2)]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-03-25"}]}""", 10, 31, 4)]
+    [InlineData("""{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-03-25"}]}""", 11, 1, 0)]
+    public async Task 開幕日か終了日のない日程は取得失敗として扱い時期に応じて続行か見送りを決める(
+        string calendar, int month, int day, int expectedCount)
+    {
+        using var output = new StringWriter();
+        var sender = new RecordingDryRunSender(output);
+        using var client = CreateClient(calendar, StandingsJson, allowStandings: expectedCount > 0);
+
+        await CreateRunner(client, sender).RunAsync(2026, new DateOnly(2026, month, day), PostingGroup.West);
+
+        Assert.Equal(expectedCount, sender.Contents.Count);
     }
 
     [Theory]

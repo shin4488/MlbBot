@@ -1,10 +1,19 @@
 namespace TwitterMlbBot.Mlb
 {
     /// <summary>
-    /// レギュラーシーズンの日程。「いつまで順位をツイートする価値があるか」の判断はこのデータ自身が持つ
+    /// レギュラーシーズンの日程。「いつからいつまで順位をツイートする価値があるか」の判断はこのデータ自身が持つ
     /// </summary>
-    internal record SeasonCalendar(DateOnly RegularSeasonEndDate)
+    internal record SeasonCalendar(DateOnly RegularSeasonStartDate, DateOnly RegularSeasonEndDate)
     {
+        /// <summary>
+        /// 指定した試合日の時点でレギュラーシーズンがまだ開幕していないか。
+        /// 開幕戦当日（=開幕日）は最初の試合を反映した順位をツイートする価値があるため「開幕前」に含めない
+        /// </summary>
+        public bool IsBeforeStart(DateOnly gameDate)
+        {
+            return gameDate < RegularSeasonStartDate;
+        }
+
         /// <summary>
         /// 指定した試合日の時点でレギュラーシーズンが終了しているか。
         /// 最終戦当日（=終了日）は最終順位をツイートする価値があるため「終了後」に含めない

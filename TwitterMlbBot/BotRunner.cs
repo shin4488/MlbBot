@@ -110,7 +110,7 @@ namespace TwitterMlbBot
 
         /// <summary>
         /// シーズン状況からツイートを見送るべきかを判定する。
-        /// レギュラーシーズン終了後は順位が動かないため、凍結した順位の投稿と
+        /// レギュラーシーズンの開幕前と終了後は順位が動かないため、変わらない順位の投稿と
         /// X API・MLB APIの無駄な消費をオフシーズン中ずっと防ぐ
         /// </summary>
         private async Task<bool> ShouldSkipForOffSeasonAsync(int year, DateOnly date)
@@ -134,6 +134,12 @@ namespace TwitterMlbBot
                 return false;
             }
 
+            if (season.IsBeforeStart(date))
+            {
+                logger.LogInformation(
+                    "レギュラーシーズン開幕前のためツイートしません（開幕日: {StartDate}）", season.RegularSeasonStartDate);
+                return true;
+            }
             if (season.IsFinished(date))
             {
                 logger.LogInformation(

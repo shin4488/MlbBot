@@ -37,7 +37,8 @@ namespace TwitterMlbBot.Mlb
             string responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             SeasonCalendar calendar = ParseSeasonCalendar(responseBody, year);
             logger.LogInformation(
-                "Season calendar fetched: {Year} regular season ends {EndDate}", year, calendar.RegularSeasonEndDate);
+                "Season calendar fetched: {Year} regular season runs {StartDate} to {EndDate}",
+                year, calendar.RegularSeasonStartDate, calendar.RegularSeasonEndDate);
             return calendar;
         }
 
@@ -50,13 +51,13 @@ namespace TwitterMlbBot.Mlb
             try
             {
                 parsed = JsonSerializer.Deserialize<SeasonsResponse>(responseBody)
-                    ?? throw new MlbApiException($"MLB公式の日程情報から{year}年のシーズンを特定できないため、シーズン終了を判断できません。");
+                    ?? throw new MlbApiException($"MLB公式の日程情報から{year}年のシーズンを特定できないため、シーズン中かを判断できません。");
             }
             catch (JsonException exception)
             {
                 // Message・Path・内部例外には応答の断片が入りうるため、数値の解析位置だけを残す。
                 throw new MlbApiException(
-                    $"MLB公式の{year}年の日程情報の解析に失敗したため、シーズン終了を判断できません。（0始まりの行番号: {exception.LineNumber?.ToString() ?? "不明"}、行内バイト位置: {exception.BytePositionInLine?.ToString() ?? "不明"}）");
+                    $"MLB公式の{year}年の日程情報の解析に失敗したため、シーズン中かを判断できません。（0始まりの行番号: {exception.LineNumber?.ToString() ?? "不明"}、行内バイト位置: {exception.BytePositionInLine?.ToString() ?? "不明"}）");
             }
 
             SeasonResponse season = parsed.GetSeason(year);
@@ -69,7 +70,7 @@ namespace TwitterMlbBot.Mlb
         {
             public SeasonResponse GetSeason(int year)
             {
-                // 終了日の年だけでは、どのシーズンの日程かは確認できない。
+                // 開幕日・終了日の年だけでは、どのシーズンの日程かは確認できない。
                 // 応答順に依存せずシーズンIDで選び、複数候補があれば推測せず取得失敗にする。
                 string seasonId = year.ToString(CultureInfo.InvariantCulture);
                 SeasonResponse[] matchingSeasons = Seasons?.OfType<SeasonResponse>()
@@ -77,7 +78,7 @@ namespace TwitterMlbBot.Mlb
                 bool canIdentifySeason = matchingSeasons.Length == 1;
                 if (!canIdentifySeason)
                 {
-                    throw new MlbApiException($"MLB公式の日程情報から{year}年のシーズンを特定できないため、シーズン終了を判断できません。");
+                    throw new MlbApiException($"MLB公式の日程情報から{year}年のシーズンを特定できないため、シーズン中かを判断できません。");
                 }
 
                 return matchingSeasons[0];
@@ -86,21 +87,26 @@ namespace TwitterMlbBot.Mlb
 
         private sealed record SeasonResponse(
             [property: JsonPropertyName("seasonId")] string? SeasonId,
+            [property: JsonPropertyName("regularSeasonStartDate")] DateOnly? RegularSeasonStartDate,
             [property: JsonPropertyName("regularSeasonEndDate")] DateOnly? RegularSeasonEndDate)
         {
             public SeasonCalendar ToSeasonCalendar(int year)
             {
+                DateOnly startDate = RegularSeasonStartDate
+                    ?? throw new MlbApiException($"MLB公式の日程情報に{year}年のレギュラーシーズン開幕日が記載されていません。");
                 DateOnly endDate = RegularSeasonEndDate
                     ?? throw new MlbApiException($"MLB公式の日程情報に{year}年のレギュラーシーズン終了日が記載されていません。");
-                bool isRequestedSeason = endDate.Year == year;
-                // 別の年の日程による誤った投稿停止を防ぐため、この応答は取得失敗として扱う。
+                bool isRequestedSeason = startDate.Year == year && endDate.Year == year && startDate <= endDate;
+                // 別の年の日程や、開幕日が終了日より後の日程を使うと、シーズン中の日も開幕前・終了後と判定する。
+                // 誤った投稿停止を防ぐため、この応答は取得失敗として扱う。
                 // BotRunnerの日程取得失敗時の方針に従い、シーズン中でありうる時期は投稿を続ける。
                 if (!isRequestedSeason)
                 {
-                    throw new MlbApiException($"対象は{year}年ですが、取得した終了日が{endDate.Year}年になっているため、シーズン終了を判断できません。");
+                    throw new MlbApiException(
+                        $"取得した日程（開幕日 {startDate:yyyy-MM-dd}、終了日 {endDate:yyyy-MM-dd}）を{year}年のレギュラーシーズンの期間として扱えないため、シーズン中かを判断できません。");
                 }
 
-                return new SeasonCalendar(endDate);
+                return new SeasonCalendar(startDate, endDate);
             }
         }
     }

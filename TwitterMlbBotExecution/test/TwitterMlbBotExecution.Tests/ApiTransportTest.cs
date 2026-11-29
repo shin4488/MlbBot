@@ -39,7 +39,7 @@ public class ApiTransportTest
     }
 
     [Fact]
-    public async Task 日程取得は対象年とMLBの競技を指定し終了日を返す()
+    public async Task 日程取得は対象年とMLBの競技を指定し開幕日と終了日を返す()
     {
         using var client = new HttpClient(new StubHttpMessageHandler(request =>
         {
@@ -48,14 +48,15 @@ public class ApiTransportTest
             Assert.Contains("sportId=1", request.RequestUri.Query);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"seasons":[{"seasonId":"2026","regularSeasonEndDate":"2026-09-27"}]}"""),
+                Content = new StringContent(
+                    """{"seasons":[{"seasonId":"2026","regularSeasonStartDate":"2026-03-25","regularSeasonEndDate":"2026-09-27"}]}"""),
             });
         }));
         var provider = new MlbStatsApiClient(client, NullLogger<MlbStatsApiClient>.Instance);
 
         var calendar = await provider.GetSeasonCalendarAsync(2026);
 
-        Assert.Equal(new DateOnly(2026, 9, 27), calendar.RegularSeasonEndDate);
+        Assert.Equal(new SeasonCalendar(new DateOnly(2026, 3, 25), new DateOnly(2026, 9, 27)), calendar);
     }
 
     [Theory]

@@ -87,7 +87,7 @@ public class SenderFailureTest
     private sealed class FixedCalendar : ISeasonCalendarProvider
     {
         public Task<SeasonCalendar> GetSeasonCalendarAsync(int year) =>
-            Task.FromResult(new SeasonCalendar(new DateOnly(2026, 9, 27)));
+            Task.FromResult(new SeasonCalendar(new DateOnly(2026, 3, 25), new DateOnly(2026, 9, 27)));
     }
 
     private sealed class FixedStandings : IStandingsProvider
