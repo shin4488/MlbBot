@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
     # 公開直後のバージョンは更新対象にしない（侵害された配布物や、すぐ取り下げられる版は数日置くだけで多くが弾ける）
     cooldown:
       default-days: 7
@@ -26,7 +26,7 @@ updates:
       - /
       - /.github/actions/verify-dotnet
     schedule:
-      interval: monthly
+      interval: weekly
     cooldown:
       default-days: 7
     groups:
@@ -39,7 +39,7 @@ updates:
   - package-ecosystem: terraform
     directory: /infra/environments/prod
     schedule:
-      interval: monthly
+      interval: weekly
     cooldown:
       default-days: 7
     groups:
