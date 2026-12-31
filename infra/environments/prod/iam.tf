@@ -49,6 +49,25 @@ resource "aws_iam_user_policy" "terraform_iam_bootstrap" {
   })
 }
 
+# AWSアカウント全体の料金の増加と、その原因を調べるための読み取り権限
+resource "aws_iam_user_policy" "cost_check_read" {
+  name = "cost-check-read"
+  user = var.terraform_user_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # 対象はアカウント全体の料金と操作履歴のため、リソースを限定しない。
+        Sid      = "CostCheckRead"
+        Effect   = "Allow"
+        Action   = ["ce:GetCostAndUsage", "cloudtrail:LookupEvents"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 module "deploy_role" {
   source = "../../modules/github_oidc_role"
 
