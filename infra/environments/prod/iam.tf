@@ -61,7 +61,7 @@ resource "aws_iam_user_policy" "cost_check_read" {
         # 対象はアカウント全体の料金と操作履歴のため、リソースを限定しない。
         Sid      = "CostCheckRead"
         Effect   = "Allow"
-        Action   = ["ce:GetCostAndUsage", "cloudtrail:LookupEvents"]
+        Action   = ["ce:GetCostAndUsage", "ce:GetDimensionValues", "cloudtrail:LookupEvents"]
         Resource = "*"
       }
     ]
